@@ -312,5 +312,6 @@
     },
     "queue_label": "ウェイクアップ：{{title}}",
     "queue_fallback": "ウェイクアップ"
-  }
+  },
+  "via_channel": "{{platform}} 経由"
 }

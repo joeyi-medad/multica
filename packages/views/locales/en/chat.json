@@ -317,5 +317,6 @@
     },
     "queue_label": "Wakeup: {{title}}",
     "queue_fallback": "Wakeup"
-  }
+  },
+  "via_channel": "via {{platform}}"
 }

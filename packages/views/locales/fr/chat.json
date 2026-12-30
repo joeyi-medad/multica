@@ -317,5 +317,6 @@
     },
     "queue_label": "Réveil : {{title}}",
     "queue_fallback": "Réveil"
-  }
+  },
+  "via_channel": "via {{platform}}"
 }

@@ -20,6 +20,25 @@ export interface DingTalkInstallation {
    * this bot. Member-scoped so the member-visible installation endpoint does
    * not disclose other members' DingTalk identities. */
   bound_dingtalk_user_ids?: string[];
+  /** How an inbound sender becomes a Multica user (fork-only fields; absent on
+   * upstream backends, where the mode is always account binding). */
+  actor_mode?: DingTalkActorMode;
+  service_member_id?: string;
+  allowed_chat_ids?: string[];
+  allowed_sender_ids?: string[];
+}
+
+/** "legacy" asks every sender to link a Multica account; "service_principal"
+ * runs approved conversations as one workspace member so coworkers never log
+ * in. */
+export type DingTalkActorMode = "legacy" | "service_principal";
+
+/** Read/write shape of the per-bot access policy. */
+export interface DingTalkActorPolicy {
+  actor_mode: DingTalkActorMode;
+  service_member_id: string;
+  allowed_chat_ids: string[];
+  allowed_sender_ids: string[];
 }
 
 export interface ListDingTalkInstallationsResponse {

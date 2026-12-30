@@ -312,5 +312,6 @@
     },
     "queue_label": "喚醒：{{title}}",
     "queue_fallback": "喚醒"
-  }
+  },
+  "via_channel": "來自 {{platform}}"
 }

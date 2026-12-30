@@ -221,6 +221,9 @@ var probeAgentCLIs = func() map[string]AgentEntry {
 	if e, ok := probe("MULTICA_HERMES_PATH", "hermes", "MULTICA_HERMES_MODEL"); ok {
 		agents["hermes"] = e
 	}
+	if e, ok := probe("MULTICA_DOUBAO_PATH", "doubao", "MULTICA_DOUBAO_MODEL"); ok {
+		agents["doubao"] = e
+	}
 	if e, ok := probe("MULTICA_PI_PATH", "pi", "MULTICA_PI_MODEL"); ok {
 		agents["pi"] = e
 	}

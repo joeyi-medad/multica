@@ -317,5 +317,6 @@
     },
     "queue_label": "Retomada: {{title}}",
     "queue_fallback": "Retomada"
-  }
+  },
+  "via_channel": "via {{platform}}"
 }

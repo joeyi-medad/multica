@@ -277,6 +277,7 @@ import type {
   ListSlackInstallationsResponse,
   RegisterSlackBYORequest,
   RedeemSlackBindingTokenResponse,
+  DingTalkActorPolicy,
   DingTalkInstallation,
   ListDingTalkInstallationsResponse,
   ListDingTalkGroupsResponse,
@@ -6869,6 +6870,20 @@ export class ApiClient {
     return parseWithFallback(raw, DingTalkInstallationSchema, EMPTY_DINGTALK_INSTALLATION, {
       endpoint: "POST /api/workspaces/:id/dingtalk/install/byo",
     });
+  }
+
+  // updateDingTalkActorPolicy edits the per-bot access policy: whether senders
+  // must link a Multica account, or approved conversations run as one workspace
+  // member (fork-only endpoint; upstream returns 404).
+  async updateDingTalkActorPolicy(
+    workspaceId: string,
+    installationId: string,
+    policy: DingTalkActorPolicy,
+  ): Promise<DingTalkActorPolicy> {
+    return this.fetch<DingTalkActorPolicy>(
+      `/api/workspaces/${workspaceId}/dingtalk/installations/${installationId}/policy`,
+      { method: "PATCH", body: JSON.stringify(policy) },
+    );
   }
 
   async deleteDingTalkInstallation(workspaceId: string, installationId: string): Promise<void> {

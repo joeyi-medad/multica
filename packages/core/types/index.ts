@@ -349,6 +349,8 @@ export type {
 } from "./slack";
 export type {
   DingTalkInstallation,
+  DingTalkActorMode,
+  DingTalkActorPolicy,
   ListDingTalkInstallationsResponse,
   DingTalkGroupBot,
   DingTalkGroup,

@@ -2256,6 +2256,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 					r.Get("/dingtalk/groups", h.ListDingTalkGroups)
 					r.Delete("/dingtalk/installations/{installationId}/groups/{conversationId}", h.ForgetDingTalkGroup)
 					r.Delete("/dingtalk/installations/{installationId}", h.RevokeDingTalkInstallation)
+					r.Patch("/dingtalk/installations/{installationId}/policy", h.UpdateDingTalkActorPolicy)
 					r.Post("/dingtalk/install/byo", h.RegisterDingTalkBYO)
 				})
 

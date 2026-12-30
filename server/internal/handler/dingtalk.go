@@ -35,6 +35,13 @@ type DingTalkInstallationResponse struct {
 	UpdatedAt            string   `json:"updated_at"`
 	AgentAvailable       bool     `json:"agent_available"`
 	BoundDingTalkUserIDs []string `json:"bound_dingtalk_user_ids,omitempty"`
+	// Actor policy (fork): how an inbound sender becomes a Multica user. The
+	// settings UI reads these to render the access-policy editor and to label a
+	// bot as login-free.
+	ActorMode        string   `json:"actor_mode,omitempty"`
+	ServiceMemberID  string   `json:"service_member_id,omitempty"`
+	AllowedChatIDs   []string `json:"allowed_chat_ids,omitempty"`
+	AllowedSenderIDs []string `json:"allowed_sender_ids,omitempty"`
 }
 
 // DingTalkGroupBotResponse identifies one connected Multica bot observed in a
@@ -195,6 +202,11 @@ func (h *Handler) ListDingTalkInstallations(w http.ResponseWriter, r *http.Reque
 			}
 		}
 		response := dingtalkInstallationToResponse(row)
+		policy := dingtalk.ActorPolicyFromConfig(row.Config)
+		response.ActorMode = policy.ActorMode
+		response.ServiceMemberID = policy.ServiceMemberID
+		response.AllowedChatIDs = policy.AllowedChatIDs
+		response.AllowedSenderIDs = policy.AllowedSenderIDs
 		_, response.AgentAvailable = availableAgentIDs[agentID]
 		response.BoundDingTalkUserIDs = bindingsByInstallation[row.ID]
 		out = append(out, response)
@@ -710,6 +722,118 @@ func (h *Handler) RevokeDingTalkInstallation(w http.ResponseWriter, r *http.Requ
 		"id": uuidToString(instUUID),
 	})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// UpdateDingTalkActorPolicyRequest is the access-policy editor payload. Every
+// field is required in practice except the allowlists: the UI always sends the
+// mode, and service_principal mode needs a service member.
+type UpdateDingTalkActorPolicyRequest struct {
+	ActorMode        string   `json:"actor_mode"`
+	ServiceMemberID  string   `json:"service_member_id"`
+	AllowedChatIDs   []string `json:"allowed_chat_ids"`
+	AllowedSenderIDs []string `json:"allowed_sender_ids"`
+}
+
+type DingTalkActorPolicyResponse struct {
+	ActorMode        string   `json:"actor_mode"`
+	ServiceMemberID  string   `json:"service_member_id"`
+	AllowedChatIDs   []string `json:"allowed_chat_ids"`
+	AllowedSenderIDs []string `json:"allowed_sender_ids"`
+}
+
+// UpdateDingTalkActorPolicy (PATCH
+// /api/workspaces/{id}/dingtalk/installations/{installationId}/policy) edits how
+// an inbound DingTalk sender becomes a Multica user for one bot — the fork's
+// login-free ("service principal") switch. Authorized like Disconnect: the
+// target Agent's owner, or a workspace owner/admin.
+func (h *Handler) UpdateDingTalkActorPolicy(w http.ResponseWriter, r *http.Request) {
+	if h.DingTalkInstall == nil {
+		writeFeatureDisabled(w, "dingtalk_not_configured", "dingtalk integration not configured")
+		return
+	}
+	if _, ok := requireUserID(w, r); !ok {
+		return
+	}
+	wsUUID, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "id"), "workspace id")
+	if !ok {
+		return
+	}
+	instUUID, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "installationId"), "installation id")
+	if !ok {
+		return
+	}
+	inst, err := h.DingTalkInstall.GetInWorkspace(r.Context(), instUUID, wsUUID)
+	if err != nil {
+		if errors.Is(err, dingtalk.ErrInstallationNotFound) {
+			writeError(w, http.StatusNotFound, "dingtalk installation not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "failed to load installation")
+		return
+	}
+	agent, agentErr := h.Queries.GetAgentInWorkspace(r.Context(), db.GetAgentInWorkspaceParams{
+		ID:          inst.AgentID,
+		WorkspaceID: wsUUID,
+	})
+	if agentErr != nil {
+		if _, ok := h.requireWorkspaceRole(w, r, uuidToString(wsUUID), "dingtalk installation not found", "owner", "admin"); !ok {
+			return
+		}
+	} else if !h.canManageAgent(w, r, agent) {
+		return
+	}
+
+	var req UpdateDingTalkActorPolicyRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	// Refuse to point a bot at a user who is not in this workspace: the resolver
+	// would deny every message anyway, and the failure would look like a broken
+	// bot rather than a bad setting.
+	if req.ActorMode == dingtalk.ActorModeServicePrincipal {
+		serviceUser, ok := parseUUIDOrBadRequest(w, strings.TrimSpace(req.ServiceMemberID), "service_member_id")
+		if !ok {
+			return
+		}
+		if _, err := h.Queries.GetMemberByUserAndWorkspace(r.Context(), db.GetMemberByUserAndWorkspaceParams{
+			UserID:      serviceUser,
+			WorkspaceID: wsUUID,
+		}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				writeError(w, http.StatusBadRequest, "service member is not a member of this workspace")
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "failed to verify service member")
+			return
+		}
+	}
+
+	updated, err := h.DingTalkInstall.UpdateActorPolicy(r.Context(), instUUID, wsUUID, dingtalk.ActorPolicyPatch{
+		ActorMode:        req.ActorMode,
+		ServiceMemberID:  req.ServiceMemberID,
+		AllowedChatIDs:   req.AllowedChatIDs,
+		AllowedSenderIDs: req.AllowedSenderIDs,
+	})
+	if err != nil {
+		if errors.Is(err, dingtalk.ErrInvalidActorPolicy) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if errors.Is(err, dingtalk.ErrInstallationNotFound) {
+			writeError(w, http.StatusNotFound, "dingtalk installation not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "failed to update access policy")
+		return
+	}
+	policy := dingtalk.ActorPolicyFromConfig(updated.Config)
+	writeJSON(w, http.StatusOK, DingTalkActorPolicyResponse{
+		ActorMode:        policy.ActorMode,
+		ServiceMemberID:  policy.ServiceMemberID,
+		AllowedChatIDs:   policy.AllowedChatIDs,
+		AllowedSenderIDs: policy.AllowedSenderIDs,
+	})
 }
 
 // RedeemDingTalkBindingTokenRequest carries the raw token the user clicked

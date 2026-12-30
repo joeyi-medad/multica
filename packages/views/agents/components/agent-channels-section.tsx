@@ -23,6 +23,7 @@ import { useNavigation } from "../../navigation";
 import { IntegrationChannelIcon } from "../../settings/components/integration-channel-icon";
 import { ChannelDisconnectDialog } from "../../settings/components/channel-disconnect-dialog";
 import { ChannelConnectDialog } from "../../settings/components/channel-connect-dialog";
+import { DingTalkActorPolicyDialog } from "../../settings/components/dingtalk-actor-policy-dialog";
 import {
   DingTalkBotGroups,
   getDingTalkBotIdentity,
@@ -198,6 +199,7 @@ function AgentChannelRow({
   const timeAgo = useTimeAgo();
   const { channel, installation } = connection;
   const [confirm, setConfirm] = useState(false);
+  const [policyOpen, setPolicyOpen] = useState(false);
   const groups = useQuery({
     ...dingtalkAgentGroupsOptions(
       installation.workspace_id,
@@ -251,6 +253,12 @@ function AgentChannelRow({
             {name ? (
               <span className="truncate text-caption text-muted-foreground">
                 {name}
+              </span>
+            ) : null}
+            {channel === "dingtalk" &&
+            installation.actor_mode === "service_principal" ? (
+              <span className="rounded-xs bg-success/10 px-1.5 py-0.5 text-micro text-success">
+                {t(($) => $.dingtalk.policy_login_free_badge)}
               </span>
             ) : null}
           </div>
@@ -323,6 +331,14 @@ function AgentChannelRow({
                   <DropdownMenuSeparator />
                 </>
               ) : null}
+              {channel === "dingtalk" ? (
+                <>
+                  <DropdownMenuItem onClick={() => setPolicyOpen(true)}>
+                    {t(($) => $.dingtalk.policy_manage)}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                </>
+              ) : null}
               <DropdownMenuItem
                 variant="destructive"
                 onClick={() => setConfirm(true)}
@@ -368,6 +384,13 @@ function AgentChannelRow({
             canForget={canForget}
           />
         </details>
+      ) : null}
+      {channel === "dingtalk" ? (
+        <DingTalkActorPolicyDialog
+          installation={installation}
+          open={policyOpen}
+          onOpenChange={setPolicyOpen}
+        />
       ) : null}
       <ChannelDisconnectDialog
         connection={connection}

@@ -179,6 +179,28 @@ type ChatRenderItem =
  * the task so they can inherit the live row; everything else keys on its own
  * id.
  */
+/** Human label for a messaging-channel discriminator ("dingtalk" → "DingTalk").
+ * Falls back to the raw discriminator for channels this build does not know. */
+function channelPlatformLabel(channelType: string): string {
+  switch (channelType) {
+    case "dingtalk":
+      return "DingTalk";
+    case "lark":
+    case "feishu":
+      return "Feishu";
+    case "slack":
+      return "Slack";
+    case "telegram":
+      return "Telegram";
+    case "wecom":
+      return "WeCom";
+    case "weixin":
+      return "WeChat";
+    default:
+      return channelType;
+  }
+}
+
 function messageRowKey(message: ChatMessage): string {
   return message.role === "assistant" && message.task_id
     ? `task:${message.task_id}`
@@ -634,6 +656,7 @@ const MessageBubble = memo(function MessageBubble({
   /** Wakeups this row's turn created. */
   createdWakeups?: ChatWakeup[];
 }) {
+  const { t } = useT("chat");
   // The live row and the persisted assistant row both land here under one key,
   // and both render <AssistantMessage> — same component type, same position —
   // so React reconciles rather than remounts at task completion. The wakeup
@@ -662,7 +685,7 @@ const MessageBubble = memo(function MessageBubble({
 
   if (message.role === "user") {
     return (
-      <div className="flex justify-end">
+      <div className="flex flex-col items-end gap-1">
         <div
           data-mc="chat-bubble"
           className="rounded-2xl bg-muted px-3.5 py-2 text-body max-w-[80%] break-words"
@@ -684,6 +707,17 @@ const MessageBubble = memo(function MessageBubble({
             className="mt-1.5"
           />
         </div>
+        {/* Channel provenance: a message typed in DingTalk (or another
+         * messaging platform) runs as the installation's identity, so this
+         * caption is the only place the real sender is visible. */}
+        {message.channel ? (
+          <p className="max-w-[80%] truncate text-caption text-muted-foreground">
+            {t(($) => $.via_channel, {
+              platform: channelPlatformLabel(message.channel.type),
+            })}
+            {message.channel.sender_id ? ` · ${message.channel.sender_id}` : null}
+          </p>
+        ) : null}
       </div>
     );
   }

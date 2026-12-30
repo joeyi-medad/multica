@@ -206,7 +206,32 @@ func (r *installationResolver) ResolveInstallation(ctx context.Context, msg chan
 
 type identityResolver struct{ q *db.Queries }
 
+// ResolveSender maps the DingTalk sender to a Multica user. In legacy mode (the
+// upstream default) that is the account binding, or ErrSenderUnbound so the
+// replier offers a link. In service_principal mode a sender who has linked an
+// account keeps their own identity and permissions, and everyone else in an
+// approved conversation runs as the workspace service member — see
+// service_actor.go.
 func (r *identityResolver) ResolveSender(ctx context.Context, inst engine.ResolvedInstallation, msg channel.InboundMessage) (engine.ResolvedIdentity, error) {
+	policy := actorPolicyFor(inst)
+
+	if policy.Mode == ActorModeServicePrincipal {
+		identity, err := r.resolveBoundSender(ctx, inst, msg)
+		switch {
+		case err == nil:
+			return identity, nil
+		case errors.Is(err, engine.ErrSenderUnbound), errors.Is(err, engine.ErrSenderNotMember):
+			return r.resolveServicePrincipal(ctx, inst, msg, policy)
+		default:
+			return engine.ResolvedIdentity{}, err
+		}
+	}
+
+	return r.resolveBoundSender(ctx, inst, msg)
+}
+
+// resolveBoundSender is the upstream account-binding path, unchanged.
+func (r *identityResolver) resolveBoundSender(ctx context.Context, inst engine.ResolvedInstallation, msg channel.InboundMessage) (engine.ResolvedIdentity, error) {
 	binding, err := r.q.GetChannelUserBindingByUserID(ctx, db.GetChannelUserBindingByUserIDParams{
 		InstallationID: inst.ID,
 		ChannelUserID:  msg.Source.SenderID,
@@ -471,6 +496,11 @@ func (r *sessionBinder) AppendMessage(ctx context.Context, p engine.AppendParams
 		CommandText:         commandText,
 		MessageID:           p.Message.MessageID,
 		ThreadID:            p.Message.Source.ThreadID,
+		// Persist the DingTalk staffId of whoever actually typed this message.
+		// The run's actor is the installation's identity (a bound user, or the
+		// service member in login-free mode), so channel_task_delivery is the
+		// only place the real sender survives past the log.
+		SenderChannelID:     p.Message.Source.SenderID,
 		ClaimToken:          p.ClaimToken,
 		MediaPendingSeconds: p.MediaPendingSeconds,
 		ForceFresh:          p.Message.ForceFresh,

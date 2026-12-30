@@ -327,5 +327,6 @@
     },
     "queue_label": "Напоминание: {{title}}",
     "queue_fallback": "Напоминание"
-  }
+  },
+  "via_channel": "через {{platform}}"
 }

@@ -312,6 +312,15 @@ func ListModels(ctx context.Context, providerType string, runtimeCmd Command) (C
 		return cachedDiscoveryWithContext(ctx, discoveryCacheKey(providerType, runtimeCmd), func(callCtx context.Context) (Catalog, error) {
 			return discoverCodebuddyModels(callCtx, runtimeCmd)
 		})
+	case "doubao":
+		// Doubao enumerates the signed-in account's catalog through
+		// `doubao model list --output-format json` (see doubao_models.go).
+		// Model IDs are account-specific, so there is no static fallback: a
+		// failed discovery returns the CLI's error and the picker degrades to
+		// manual entry.
+		return cachedDiscoveryWithContext(ctx, discoveryCacheKey(providerType, runtimeCmd), func(callCtx context.Context) (Catalog, error) {
+			return discovered(discoverDoubaoModels(callCtx, runtimeCmd))
+		})
 	case "amp":
 		// Amp selects its own models; manual IDs select native modes.
 		return Catalog{Models: []Model{}}, nil

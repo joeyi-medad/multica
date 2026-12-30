@@ -475,6 +475,7 @@ var SupportedTypes = []string{
 	"zeroclaw",
 	"museapp",
 	"zcode",
+	"doubao",
 }
 
 // IsSupportedType reports whether agentType is in the SupportedTypes whitelist.
@@ -596,6 +597,8 @@ func New(agentType string, cfg Config) (Backend, error) {
 		return &museappBackend{cfg: cfg}, nil
 	case "zcode":
 		return &zcodeBackend{cfg: cfg}, nil
+	case "doubao":
+		return &doubaoBackend{cfg: cfg}, nil
 	default:
 		return nil, fmt.Errorf("unknown agent type: %q (supported: %s)", agentType, strings.Join(SupportedTypes, ", "))
 	}
@@ -649,6 +652,7 @@ var launchHeaders = map[string]string{
 	"zeroclaw":    "zeroclaw acp",
 	"museapp":     "museapp (remote receptionist)",
 	"zcode":       "zcode app-server",
+	"doubao":      "doubao -p (stream-json)",
 }
 
 // LaunchHeader returns the user-visible launch skeleton for agentType, or an

@@ -312,5 +312,6 @@
     },
     "queue_label": "웨이크업: {{title}}",
     "queue_fallback": "웨이크업"
-  }
+  },
+  "via_channel": "{{platform}} 경유"
 }

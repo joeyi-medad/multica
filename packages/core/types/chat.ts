@@ -179,6 +179,14 @@ export interface ChatMessage {
   quick_actions?: ChatQuickAction[];
   /** Set on a wakeup turn's input (message_kind "wakeup"). */
   wakeup_id?: string | null;
+  /**
+   * Provenance of a user message that arrived from a messaging channel
+   * instead of the web composer (fork-only additive field; absent on
+   * upstream servers). `sender_id` is the platform's own id for whoever
+   * actually typed it — which is not the run's owner when the bot runs in
+   * login-free (service principal) mode.
+   */
+  channel?: { type: string; sender_id?: string } | null;
 }
 
 export interface ChatMessagesCursor {

@@ -1376,6 +1376,7 @@ func (h *Handler) ListChatMessages(w http.ResponseWriter, r *http.Request) {
 	for i, m := range messages {
 		resp[i] = chatMessageToResponse(m, groupedAtt[uuidToString(m.ID)])
 	}
+	h.attachChannelSources(r.Context(), messages, resp)
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -1441,6 +1442,7 @@ func (h *Handler) ListChatMessagesPage(w http.ResponseWriter, r *http.Request) {
 	for i, m := range messages {
 		resp[i] = chatMessageToResponse(m, groupedAtt[uuidToString(m.ID)])
 	}
+	h.attachChannelSources(r.Context(), messages, resp)
 	writeJSON(w, http.StatusOK, ChatMessagesPageResponse{
 		Messages:   resp,
 		Limit:      limit,
@@ -2308,6 +2310,11 @@ type ChatMessageResponse struct {
 	// whose content is withheld: it is the runtime's input, not something
 	// the person wrote.
 	WakeupID *string `json:"wakeup_id,omitempty"`
+	// Channel marks a user message that arrived from a messaging channel
+	// (DingTalk, Feishu, Slack, …) rather than the web composer. SenderID is the
+	// platform-native id of whoever actually typed it, which is NOT the run's
+	// actor when a bot runs in login-free (service principal) mode.
+	Channel *ChatMessageChannel `json:"channel,omitempty"`
 	// Attachments linked to this message via chat_message_id. The chat
 	// bubble renders file cards from these, and the daemon claim path
 	// (daemon.go) pulls structured metadata from the same source so the
@@ -2328,6 +2335,56 @@ func chatSessionToResponse(s db.ChatSession) ChatSessionResponse {
 		Pinned:      s.PinnedAt.Valid,
 		CreatedAt:   timestampToString(s.CreatedAt),
 		UpdatedAt:   timestampToString(s.UpdatedAt),
+	}
+}
+
+// ChatMessageChannel is the messaging-channel provenance of one user message.
+type ChatMessageChannel struct {
+	Type     string `json:"type"`
+	SenderID string `json:"sender_id,omitempty"`
+}
+
+// attachChannelSources stamps channel provenance onto the listed messages.
+// One batched lookup per page: the delivery row is the only place a channel
+// run's real sender survives, because the run itself is owned by the
+// installation's identity (a bound user, or the service member).
+func (h *Handler) attachChannelSources(ctx context.Context, messages []db.ChatMessage, resp []ChatMessageResponse) {
+	taskIDs := make([]string, 0, len(messages))
+	for _, m := range messages {
+		if m.TaskID.Valid {
+			taskIDs = append(taskIDs, uuidToString(m.TaskID))
+		}
+	}
+	if len(taskIDs) == 0 || h.DB == nil {
+		return
+	}
+	rows, err := h.DB.Query(ctx,
+		`SELECT task_id::text, channel_type, COALESCE(channel_sender_id, '')
+		   FROM channel_task_delivery
+		  WHERE task_id = ANY($1::uuid[])`, taskIDs)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	sources := make(map[string]ChatMessageChannel, len(taskIDs))
+	for rows.Next() {
+		var taskID, channelType, senderID string
+		if err := rows.Scan(&taskID, &channelType, &senderID); err != nil {
+			continue
+		}
+		sources[taskID] = ChatMessageChannel{Type: channelType, SenderID: senderID}
+	}
+	if err := rows.Err(); err != nil {
+		return
+	}
+	for i := range resp {
+		if resp[i].TaskID == nil {
+			continue
+		}
+		if source, ok := sources[*resp[i].TaskID]; ok {
+			value := source
+			resp[i].Channel = &value
+		}
 	}
 }
 

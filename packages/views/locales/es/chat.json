@@ -317,5 +317,6 @@
     },
     "queue_label": "Recordatorio: {{title}}",
     "queue_fallback": "Recordatorio"
-  }
+  },
+  "via_channel": "vía {{platform}}"
 }

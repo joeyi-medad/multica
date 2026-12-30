@@ -62,6 +62,25 @@ type installConfig struct {
 	AppID              string `json:"app_id"`
 	RobotCode          string `json:"robot_code,omitempty"`
 	AppSecretEncrypted string `json:"app_secret_encrypted"`
+
+	// ActorMode selects how an inbound sender becomes a Multica user.
+	// Empty or "legacy" keeps the account-binding flow (the sender must link
+	// their Multica account). "service_principal" lets an approved conversation
+	// run as a workspace service member instead, so coworkers can use the bot
+	// without ever signing in to Multica. See service_actor.go.
+	ActorMode string `json:"actor_mode,omitempty"`
+	// ServiceMemberID is the Multica user that service_principal runs execute
+	// as. It must be a member of the installation's workspace; its agent/repo
+	// scope is what the bot is allowed to touch.
+	ServiceMemberID string `json:"service_member_id,omitempty"`
+	// AllowedChatIDs is the conversation allowlist for service_principal mode.
+	// A group chat that is not listed is dropped without a reply. Empty means
+	// no group is approved, which is the safe default.
+	AllowedChatIDs []string `json:"allowed_chat_ids,omitempty"`
+	// AllowedSenderIDs is an optional per-person allowlist inside those
+	// conversations (DingTalk staff ids). Empty means any member of an approved
+	// conversation may use the bot.
+	AllowedSenderIDs []string `json:"allowed_sender_ids,omitempty"`
 }
 
 // robotCodeOrAppID returns the explicit robot_code, falling back to app_id for
